@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>밤하늘 놀이터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 다정하고 장난스러운 밤하늘 미니게임 모음
+   IDEA: 여름밤 마당에서 노는 그림책 세 장 — 별 받기, 반딧불 잡기, 별자리 카드
+   PICTURE: 각 게임판 자체가 그림 — 남색 하늘, 언덕, 노란 별, 풀숲 반딧불, 뒤집히는 카드
+   COLOUR and TYPE: 남색 #14193a 하늘, 별 노랑 #ffd35c, 보라 #8c6bb8, 풀빛 #2f5a4a / Jua 제목·점수, Gowun Dodum 본문
+   LAYOUT: 작은 제목, 게임 고르는 탭 한 줄, 점수줄, 아래로 게임판이 화면 대부분을 채움 */
+:root{color-scheme:dark;--bg:#0d1130;--ink:#f3f0ff;--star:#ffd35c;--rock:#8c6bb8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px max(3vw,12px) 24px}
+.wrap{width:100%;max-width:720px}
+h1{font:400 clamp(28px,5vw,40px)/1.05 Jua,sans-serif;margin:0 0 12px;color:var(--star)}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+nav a{font:400 18px Jua,sans-serif;color:var(--ink);text-decoration:none;padding:10px 18px;min-height:44px;border-radius:999px;background:#ffffff12;display:inline-flex;align-items:center}
+nav a[aria-current=page]{background:var(--star);color:#2a1f00}
+nav a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.hud{display:flex;gap:18px;flex-wrap:wrap;font:400 20px Jua,sans-serif;margin-bottom:10px}
+.hud b{color:var(--star);font-weight:400}
+.lives{letter-spacing:2px;color:#ff8fa3}
+.board{position:relative;width:100%;aspect-ratio:4/5;max-height:calc(100vh - 190px);border-radius:20px;overflow:hidden;box-shadow:0 20px 60px #0008,inset 0 0 0 1px #ffffff14;touch-action:none;background:linear-gradient(#0b0f2e,#2a2f6b)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.card{position:absolute;inset:0;display:grid;place-items:center;background:#0d113099;backdrop-filter:blur(2px);z-index:5}
+.card[hidden]{display:none}
+.card>div{text-align:center;padding:28px 24px;max-width:340px}
+.card h2{font:400 32px/1.1 Jua,sans-serif;margin:0 0 10px;color:var(--star)}
+.card p{margin:0 0 18px}
+button{font:400 20px Jua,sans-serif;min-height:48px;padding:0 28px;border:0;border-radius:999px;background:var(--star);color:#2a1f00;cursor:pointer;box-shadow:0 4px 0 #b88a1a}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #b88a1a}
+.help{margin-top:12px;font-size:14px;opacity:.75;text-align:center}
+section[hidden]{display:none}
+/* 반딧불 */
+.field{position:absolute;inset:8% 6% 6%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:4%}
+.bush{position:relative;border:0;padding:0;background:none;box-shadow:none;border-radius:50% 50% 18% 18%;cursor:pointer;min-height:0}
+.bush::before{content:"";position:absolute;inset:30% 0 0;border-radius:50% 50% 20% 20%;background:radial-gradient(circle at 35% 30%,#3f7a62,#1f3f35 70%);box-shadow:inset 0 -8px 0 #17302a}
+.bush:active{transform:none;box-shadow:none}
+.fly{position:absolute;left:50%;top:38%;width:22%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%) scale(0);background:radial-gradient(circle,#fffbd0 0 25%,#d8ff6a 40%,#d8ff6a00 70%);transition:transform .12s;pointer-events:none}
+.bush.on .fly{transform:translate(-50%,-50%) scale(2.2)}
+.bush.hit .fly{transform:translate(-50%,-140%) scale(0);transition:transform .3s}
+.timebar{position:absolute;left:6%;right:6%;top:3%;height:8px;border-radius:8px;background:#ffffff1a;overflow:hidden}
+.timebar i{display:block;height:100%;width:100%;background:var(--star);border-radius:8px}
+/* 카드 */
+.grid{position:absolute;inset:5%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:3%}
+.tile{perspective:600px;border:0;padding:0;background:none;box-shadow:none;cursor:pointer;min-height:0}
+.tile:active{transform:none;box-shadow:none}
+.tile .in{display:block;position:relative;width:100%;height:100%;transition:transform .35s;transform-style:preserve-3d}
+.tile.open .in,.tile.done .in{transform:rotateY(180deg)}
+.tile .f,.tile .b{position:absolute;inset:0;border-radius:14px;display:grid;place-items:center;backface-visibility:hidden}
+.tile .b{background:repeating-linear-gradient(45deg,#2c3277 0 8px,#252a66 8px 16px);box-shadow:inset 0 0 0 2px #ffffff22}
+.tile .f{background:#f6f1df;transform:rotateY(180deg);font:400 clamp(28px,8vw,54px)/1 Jua,sans-serif}
+.tile.done .f{background:#fff3c4;box-shadow:0 0 0 3px var(--star)}
+@media(prefers-reduced-motion:reduce){.tile .in,.fly{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>밤하늘 놀이터</h1>
+<nav id="nav">
+  <a href="#catch">별 받기</a>
+  <a href="#firefly">반딧불 잡기</a>
+  <a href="#memory">별자리 짝 맞추기</a>
+</nav>
+
+<section id="catch">
+  <div class="hud"><span>점수 <b id="score">0</b></span><span>최고 <b id="best">0</b></span><span class="lives" id="lives">♥♥♥</span></div>
+  <div class="board" id="board">
+    <canvas id="c"></canvas>
+    <div class="card" id="card"><div>
+      <h2 id="cardTitle">별을 받아요!</h2>
+      <p id="cardText">노란 별은 바구니로 받고, 보라색 돌은 피하세요. 별을 놓치거나 돌에 맞으면 하트가 줄어요.</p>
+      <button id="start">시작하기</button>
+    </div></div>
+  </div>
+  <p class="help">← → 키, 마우스, 또는 손가락으로 바구니를 움직여요</p>
+</section>
+
+<section id="firefly" hidden>
+  <div class="hud"><span>잡은 수 <b id="fScore">0</b></span><span>남은 시간 <b id="fTime">30</b>초</span><span>최고 <b id="fBest">0</b></span></div>
+  <div class="board" style="background:linear-gradient(#0b0f2e,#1b3a3a)">
+    <div class="timebar"><i id="fBar"></i></div>
+    <div class="field" id="field"></div>
+    <div class="card" id="fCard"><div>
+      <h2 id="fTitle">반딧불을 잡아요!</h2>
+      <p id="fText">풀숲에서 반짝이는 반딧불을 빨리 눌러요. 30초 동안 몇 마리나 잡을 수 있을까요?</p>
+      <button id="fStart">시작하기</button>
+    </div></div>
+  </div>
+  <p class="help">빛나는 풀숲을 누르거나 키보드 1~9로 잡아요</p>
+</section>
+
+<section id="memory" hidden>
+  <div class="hud"><span>뒤집은 횟수 <b id="mMoves">0</b></span><span>맞춘 짝 <b id="mPairs">0</b>/8</span><span>최고 <b id="mBest">-</b></span></div>
+  <div class="board" style="aspect-ratio:1;max-width:max(320px,calc(100vh - 190px));margin-inline:auto">
+    <div class="grid" id="grid"></div>
+    <div class="card" id="mCard" hidden><div>
+      <h2 id="mTitle">다 맞췄어요!</h2>
+      <p id="mText"></p>
+      <button id="mStart">다시 하기</button>
+    </div></div>
+  </div>
+  <p class="help">카드 두 장을 뒤집어 같은 그림을 찾아요. 적게 뒤집을수록 잘한 거예요</p>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- 화면 전환 ---------- */
+const views=['catch','firefly','memory'];
+let view='catch';
+function route(){
+  const h=location.hash.slice(1);view=views.includes(h)?h:'catch';
+  for(const v of views)$(v).hidden=v!==view;
+  for(const a of $('nav').children)a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+view),a.getAttribute('href')==='#'+view&&a.setAttribute('aria-current','page');
+  if(view!=='catch'&&cs.on)pauseCatch();
+  if(view!=='firefly'&&fs.on)endFly();
+}
+
+/* ---------- 1. 별 받기 ---------- */
+const cv=$('c'),ctx=cv.getContext('2d'),board=$('board');
+let W=0,H=0,bg=[];
+let cs={on:false,score:0,lives:3,x:0.5,items:[],t:0,spawn:0,sparks:[]};
+const keys={};
+let best=+store.get('starBest')||0;$('best').textContent=best;
+const size=()=>{const d=devicePixelRatio||1;W=board.clientWidth;H=board.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+  bg=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H*0.75,r:Math.random()*1.4+0.3,p:Math.random()*6}))};
+const ro=new ResizeObserver(size);ro.observe(board);
+const basketW=()=>Math.max(70,W*0.18);
+const starPath=(x,y,r,rot)=>{ctx.beginPath();for(let i=0;i<10;i++){const a=rot+i*Math.PI/5,rr=i%2?r*0.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath()};
+function drawScene(){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b0f2e');g.addColorStop(1,'#2a2f6b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(const s of bg){ctx.globalAlpha=0.4+0.4*Math.sin(cs.t*2+s.p);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}
+  ctx.globalAlpha=1;const m=Math.min(W,H);
+  ctx.fillStyle='#fff6d8';ctx.beginPath();ctx.arc(W*0.82,H*0.12,m*0.06,0,7);ctx.fill();
+  ctx.fillStyle='#0f1436';ctx.beginPath();ctx.arc(W*0.8,H*0.11,m*0.055,0,7);ctx.fill();
+  ctx.fillStyle='#1c2252';ctx.beginPath();ctx.moveTo(0,H*0.86);ctx.quadraticCurveTo(W*0.3,H*0.76,W*0.6,H*0.86);ctx.quadraticCurveTo(W*0.85,H*0.8,W,H*0.84);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+  ctx.fillStyle='#141a44';ctx.beginPath();ctx.moveTo(0,H*0.92);ctx.quadraticCurveTo(W*0.5,H*0.85,W,H*0.93);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+}
+function drawBasket(){
+  const bw=basketW(),bh=bw*0.45,x=cs.x*W,y=H*0.9-bh;
+  ctx.fillStyle='#00000040';ctx.beginPath();ctx.ellipse(x,H*0.9+4,bw*0.55,8,0,0,7);ctx.fill();
+  ctx.fillStyle='#c98a4b';ctx.beginPath();ctx.moveTo(x-bw/2,y);ctx.lineTo(x+bw/2,y);ctx.lineTo(x+bw*0.38,y+bh);ctx.lineTo(x-bw*0.38,y+bh);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#9a6330';ctx.lineWidth=2;
+  for(let i=1;i<4;i++){const yy=y+bh*i/4;ctx.beginPath();ctx.moveTo(x-bw/2+bw*0.12*i/4,yy);ctx.lineTo(x+bw/2-bw*0.12*i/4,yy);ctx.stroke()}
+  ctx.fillStyle='#e8b070';ctx.fillRect(x-bw/2-4,y-6,bw+8,9);
+}
+function drawItems(){
+  for(const it of cs.items){
+    if(it.type==='star'){
+      ctx.fillStyle='#ffd35c33';ctx.beginPath();ctx.arc(it.x,it.y,it.r*1.8,0,7);ctx.fill();
+      ctx.fillStyle='#ffd35c';starPath(it.x,it.y,it.r,it.rot);ctx.fill();
+      ctx.fillStyle='#fff3c4';starPath(it.x-it.r*0.15,it.y-it.r*0.15,it.r*0.4,it.rot);ctx.fill();
+    }else{
+      ctx.fillStyle='#5b4380';ctx.beginPath();ctx.arc(it.x,it.y,it.r,0,7);ctx.fill();
+      ctx.fillStyle='#8c6bb8';ctx.beginPath();ctx.arc(it.x-it.r*0.2,it.y-it.r*0.2,it.r*0.75,0,7);ctx.fill();
+      ctx.fillStyle='#b79ad9';ctx.beginPath();ctx.arc(it.x-it.r*0.35,it.y-it.r*0.4,it.r*0.22,0,7);ctx.fill();
+    }
+  }
+  for(const p of cs.sparks){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill()}
+  ctx.globalAlpha=1;
+}
+const burst=(x,y,c)=>{for(let i=0;i<14;i++){const a=Math.random()*7,s=60+Math.random()*140;cs.sparks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,c})}};
+const hud=()=>{$('score').textContent=cs.score;$('lives').textContent='♥'.repeat(cs.lives)+'♡'.repeat(3-cs.lives)};
+function update(dt){
+  cs.t+=dt;if(!cs.on)return;
+  if(keys.ArrowLeft||keys.a)cs.x-=1.2*dt;
+  if(keys.ArrowRight||keys.d)cs.x+=1.2*dt;
+  const half=basketW()/2/W;cs.x=Math.min(1-half,Math.max(half,cs.x));
+  const level=1+cs.score/15;
+  cs.spawn-=dt;
+  if(cs.spawn<=0){
+    cs.spawn=Math.max(0.35,1.1-cs.score*0.02);
+    const rock=Math.random()<Math.min(0.35,0.12+cs.score*0.006),r=Math.max(12,W*(rock?0.04:0.035));
+    cs.items.push({type:rock?'rock':'star',x:r+Math.random()*(W-2*r),y:-r,r,vx:(Math.random()-0.5)*30,vy:H*(0.25+Math.random()*0.1)*level,rot:Math.random()*7});
+  }
+  const bw=basketW(),bx=cs.x*W,by=H*0.9-bw*0.45;
+  for(const it of cs.items){
+    it.y+=it.vy*dt;it.x+=it.vx*dt;it.rot+=dt*2;
+    if(!it.done&&it.y+it.r>=by&&it.y-it.r<by+12&&Math.abs(it.x-bx)<bw/2){
+      it.done=true;
+      if(it.type==='star'){cs.score++;burst(it.x,by,'#ffd35c')}
+      else{cs.lives--;burst(it.x,by,'#b79ad9');if(!reduce)board.animate([{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'none'}],{duration:220})}
+    }else if(!it.done&&it.y-it.r>H){it.done=true;if(it.type==='star')cs.lives--}
+  }
+  cs.items=cs.items.filter(i=>!i.done);
+  for(const p of cs.sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.life-=dt*1.6}
+  cs.sparks=cs.sparks.filter(p=>p.life>0);
+  hud();if(cs.lives<=0)endCatch();
+}
+function endCatch(){
+  cs.on=false;const rec=cs.score>best;
+  if(rec){best=cs.score;store.set('starBest',best);$('best').textContent=best}
+  $('cardTitle').textContent=rec?'새 최고 기록!':'게임 끝';
+  $('cardText').textContent=`별 ${cs.score}개를 받았어요. 한 번 더 해볼까요?`;
+  $('start').textContent='다시 하기';$('card').hidden=false;
+}
+function pauseCatch(){cs.on=false;$('cardTitle').textContent='잠깐 멈춤';$('cardText').textContent=`지금 ${cs.score}점이에요. 이어서 할까요?`;$('start').textContent='이어 하기';$('card').hidden=false}
+function startCatch(){
+  if($('start').textContent==='이어 하기'){cs.on=true;$('card').hidden=true;return}
+  cs={on:true,score:0,lives:3,x:0.5,items:[],t:cs.t,spawn:0.5,sparks:[]};hud();$('card').hidden=true;
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(view==='catch'){update(dt);if(W){drawScene();drawItems();drawBasket()}}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+$('start').addEventListener('click',startCatch);
+const move=e=>{if(!cs.on)return;const r=board.getBoundingClientRect();cs.x=(e.clientX-r.left)/r.width};
+board.addEventListener('pointermove',move);board.addEventListener('pointerdown',move);
+
+/* ---------- 2. 반딧불 잡기 ---------- */
+const field=$('field');
+field.innerHTML=Array.from({length:9},(_,i)=>`<button class="bush" data-i="${i}" aria-label="풀숲 ${i+1}"><span class="fly"></span></button>`).join('');
+const bushes=[...field.children];
+let fs={on:false,score:0,left:30,cur:-1,timer:0,hop:0};
+let fBest=+store.get('flyBest')||0;$('fBest').textContent=fBest;
+function hop(){
+  if(!fs.on)return;
+  bushes.forEach(b=>b.classList.remove('on','hit'));
+  let n;do{n=Math.floor(Math.random()*9)}while(n===fs.cur);
+  fs.cur=n;bushes[n].classList.add('on');
+  clearTimeout(fs.hop);fs.hop=setTimeout(hop,Math.max(450,1100-fs.score*25));
+}
+function catchFly(i){
+  if(!fs.on||i!==fs.cur)return;
+  fs.score++;$('fScore').textContent=fs.score;
+  bushes[i].classList.remove('on');bushes[i].classList.add('hit');fs.cur=-1;
+  clearTimeout(fs.hop);fs.hop=setTimeout(hop,250);
+}
+function startFly(){
+  fs={on:true,score:0,left:30,cur:-1,timer:0,hop:0};
+  $('fScore').textContent=0;$('fTime').textContent=30;$('fBar').style.width='100%';$('fCard').hidden=true;
+  const t0=performance.now();
+  fs.timer=setInterval(()=>{const left=Math.max(0,30-(performance.now()-t0)/1000);$('fTime').textContent=Math.ceil(left);$('fBar').style.width=(left/30*100)+'%';if(left<=0)endFly(true)},100);
+  hop();
+}
+function endFly(done){
+  fs.on=false;clearInterval(fs.timer);clearTimeout(fs.hop);bushes.forEach(b=>b.classList.remove('on','hit'));
+  const rec=done&&fs.score>fBest;
+  if(rec){fBest=fs.score;store.set('flyBest',fBest);$('fBest').textContent=fBest}
+  $('fTitle').textContent=rec?'새 최고 기록!':done?'시간 끝!':'반딧불을 잡아요!';
+  $('fText').textContent=done?`반딧불 ${fs.score}마리를 잡았어요.`:'풀숲에서 반짝이는 반딧불을 빨리 눌러요. 30초 동안 몇 마리나 잡을 수 있을까요?';
+  $('fStart').textContent=done?'다시 하기':'시작하기';$('fCard').hidden=false;
+}
+field.addEventListener('pointerdown',e=>{const b=e.target.closest('.bush');if(b)catchFly(+b.dataset.i)});
+field.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const b=e.target.closest('.bush');if(b){e.preventDefault();catchFly(+b.dataset.i)}}});
+$('fStart').addEventListener('click',startFly);
+
+/* ---------- 3. 별자리 짝 맞추기 ---------- */
+const syms=[['★','#d9a400'],['☾','#3b4aa8'],['✦','#c2417a'],['☀','#e06a1b'],['♥','#d6304a'],['♠','#2a2f4a'],['♣','#2f7a4a'],['♦','#7a3fc0']];
+let ms={deck:[],open:[],moves:0,pairs:0,lock:false};
+let mBest=+store.get('memBest')||0;$('mBest').textContent=mBest||'-';
+function dealMem(){
+  const deck=[...syms.keys(),...syms.keys()];
+  for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+  ms={deck,open:[],moves:0,pairs:0,lock:false};
+  $('grid').innerHTML=deck.map((s,i)=>`<button class="tile" data-i="${i}" aria-label="카드 ${i+1}"><span class="in"><span class="b"></span><span class="f" style="color:${syms[s][1]}">${syms[s][0]}</span></span></button>`).join('');
+  $('mMoves').textContent=0;$('mPairs').textContent=0;$('mCard').hidden=true;
+}
+function flip(t){
+  if(ms.lock||t.classList.contains('open')||t.classList.contains('done'))return;
+  t.classList.add('open');t.setAttribute('aria-label',`카드 ${+t.dataset.i+1}: ${syms[ms.deck[t.dataset.i]][0]}`);ms.open.push(t);
+  if(ms.open.length<2)return;
+  ms.moves++;$('mMoves').textContent=ms.moves;
+  const [a,b]=ms.open;
+  if(ms.deck[a.dataset.i]===ms.deck[b.dataset.i]){
+    a.classList.add('done');b.classList.add('done');ms.open=[];ms.pairs++;$('mPairs').textContent=ms.pairs;
+    if(ms.pairs===8)setTimeout(winMem,450);
+  }else{
+    ms.lock=true;
+    setTimeout(()=>{for(const t of [a,b]){t.classList.remove('open');t.setAttribute('aria-label',`카드 ${+t.dataset.i+1}`)}ms.open=[];ms.lock=false},800);
+  }
+}
+function winMem(){
+  const rec=!mBest||ms.moves<mBest;
+  if(rec){mBest=ms.moves;store.set('memBest',mBest);$('mBest').textContent=mBest}
+  $('mTitle').textContent=rec?'새 최고 기록!':'다 맞췄어요!';
+  $('mText').textContent=`${ms.moves}번 만에 8쌍을 모두 찾았어요.`;$('mCard').hidden=false;
+}
+$('grid').addEventListener('click',e=>{const t=e.target.closest('.tile');if(t)flip(t)});
+$('mStart').addEventListener('click',dealMem);
+dealMem();
+
+/* ---------- 키보드 ---------- */
+addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  if(view==='catch'){if(e.key.startsWith('Arrow'))e.preventDefault();if((e.key===' '||e.key==='Enter')&&!cs.on&&!e.target.closest('button,a')){e.preventDefault();startCatch()}}
+  if(view==='firefly'&&/^[1-9]$/.test(e.key))catchFly(+e.key-1);
+});
+addEventListener('keyup',e=>{keys[e.key]=false});
+addEventListener('hashchange',route);
+route();
+}
+</script>
+</body>
+</html>
